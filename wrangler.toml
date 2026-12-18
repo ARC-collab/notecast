@@ -1,0 +1,18 @@
+name = "notecast"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# 録画ページ（public/index.html）を配信
+[assets]
+directory = "./public"
+
+# 動画の置き場所（R2バケット）
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "notecast"
+
+# Claude Code 用スキルのファイルをWorkerに同梱
+[[rules]]
+type = "Text"
+globs = ["**/*.md", "**/*.py", "**/*.ps1"]
+fallthrough = true

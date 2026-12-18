@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoteCast – 録画してすぐ共有</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e8eaf0; --sub:#9aa3b2; --accent:#6c5ce7; --rec:#e5484d; --ok:#30a46c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:18px; margin:0; }
+  header .dot { width:12px; height:12px; border-radius:50%; background:var(--rec); }
+  header .conn { margin-left:auto; font-size:13px; color:var(--sub); }
+  main { display:grid; grid-template-columns:320px 1fr; gap:20px; padding:20px 24px; }
+  @media (max-width:860px){ main{ grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:20px; }
+  .panel h2 { font-size:14px; margin:0 0 12px; color:var(--sub); font-weight:600; }
+  label { display:flex; justify-content:space-between; font-size:13px; margin:12px 0 4px; color:var(--sub); }
+  select, input[type=range], input[type=password] { width:100%; }
+  select, input[type=password] { background:#0f1115; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .check { display:flex; align-items:center; gap:8px; margin:10px 0; font-size:14px; color:var(--text); }
+  .btns { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
+  button { border:0; border-radius:10px; padding:12px; font-size:15px; font-weight:600; cursor:pointer; color:#fff; background:#2a2f3a; }
+  button.small { padding:6px 10px; font-size:13px; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  #startBtn { background:var(--rec); }
+  #stopBtn { background:var(--accent); }
+  .stage { position:relative; background:#000; border-radius:12px; aspect-ratio:16/9; overflow:hidden; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; }
+  .stage > canvas.rec, .stage > video { max-width:100%; max-height:100%; }
+  .placeholder { color:var(--sub); text-align:center; line-height:1.8; padding:20px; pointer-events:none; }
+  #camPreview { position:absolute; border-radius:50%; border:3px solid #fff; display:none; cursor:grab; box-shadow:0 4px 20px rgba(0,0,0,.5); }
+  .stage.dragging, .stage.dragging #camPreview { cursor:grabbing; }
+  .stage.hoverBubble { cursor:grab; }
+  #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:120px; font-weight:800; background:rgba(0,0,0,.55); }
+  .status { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:15px; flex-wrap:wrap; }
+  .status .rec { width:10px; height:10px; border-radius:50%; background:var(--rec); animation:blink 1s infinite; display:none; }
+  @keyframes blink { 50% { opacity:.2; } }
+  #timer { font-variant-numeric:tabular-nums; font-weight:700; }
+  #upInfo, #capInfo { color:var(--sub); font-size:13px; }
+  #share { display:none; margin-top:12px; padding:14px; border-radius:12px; background:#13261d; border:1px solid var(--ok); }
+  #share .url { font-size:16px; font-weight:700; word-break:break-all; color:#7ee2a8; text-decoration:none; }
+  #share .msg { font-size:14px; margin-bottom:6px; }
+  #share .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  #result { display:none; margin-top:16px; }
+  #result a.dl { display:inline-block; margin-top:10px; padding:10px 16px; border-radius:10px; background:#2a2f3a; color:#fff; text-decoration:none; font-weight:600; font-size:14px; }
+  .hint { font-size:12px; color:var(--sub); line-height:1.7; margin-top:12px; }
+  #err { color:#ff8a8a; font-size:13px; margin-top:8px; white-space:pre-wrap; }
+  #history { list-style:none; padding:0; margin:0; }
+  #history li { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  #history li a { color:var(--text); text-decoration:none; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #history li span { color:var(--sub); }
+  #toast { position:fixed; left:50%; bottom:30px; transform:translateX(-50%); background:var(--ok); color:#fff; padding:12px 20px; border-radius:10px; font-weight:700; display:none; z-index:10; }
+  .val { color:var(--text); font-variant-numeric:tabular-nums; }
+  .bgList { display:none; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .bgItem { width:56px; height:56px; padding:0; border-radius:10px; background-size:cover; background-position:center; border:2px solid transparent; }
+  .bgItem.sel { border-color:#fff; }
+  .bgItem.add { background:#2a2f3a; font-size:22px; color:var(--sub); }
+  #bgStatus { color:#f5c26b; }
+  .tools { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .tools button { font-size:14px; padding:10px 6px; }
+  button.on { background:#f5c26b; color:#1a1a1a; }
+  button.off { background:#4a2326; }
+  .colors { display:flex; gap:6px; margin-top:6px; align-items:center; font-size:12px; color:var(--sub); }
+  .colors button { width:26px; height:26px; padding:0; border-radius:50%; border:2px solid transparent; }
+  .colors button.sel { border-color:#fff; }
+  .stage.marking, .stage.marking canvas { cursor:crosshair; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.65); display:none; align-items:center; justify-content:center; z-index:20; padding:16px; }
+  .modal .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; width:min(560px,100%); max-height:92vh; overflow:auto; }
+  .modal h3 { margin:0 0 12px; font-size:17px; }
+  .modal input[type=text], .modal input[type=password] { width:100%; background:#0f1115; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:15px; }
+  .radio { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:14px; }
+  .thumb { width:100%; aspect-ratio:16/9; object-fit:cover; background:#000; border-radius:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .row button { font-size:14px; padding:10px 14px; }
+  #shotDlg .box { width:min(1200px,100%); }
+  #shotWrap { height:min(70vh,700px); display:flex; align-items:center; justify-content:center; background:#000; border-radius:10px; }
+  #shotView { cursor:crosshair; touch-action:none; max-width:100%; max-height:100%; }
+  .badge { font-size:11px; color:var(--sub); }
+</style>
+</head>
+<body>
+<header><span class="dot"></span><h1>NoteCast</h1><span class="conn" id="conn">未接続</span></header>
+<main>
+  <div>
+    <section class="panel">
+      <h2>録画</h2>
+      <div class="check"><input type="checkbox" id="useCam" checked><span>カメラ（丸ワイプ）を入れる</span></div>
+      <label for="camSel">カメラ</label>
+      <select id="camSel"></select>
+      <div class="check"><input type="checkbox" id="useMic" checked><span>マイクの声を入れる</span></div>
+      <label for="micSel">マイク</label>
+      <select id="micSel"></select>
+      <div class="check"><input type="checkbox" id="useSys" checked><span>PCの音（タブ／画面の音声）も入れる</span></div>
+      <label for="size">ワイプの大きさ <span class="val" id="sizeVal"></span></label>
+      <input type="range" id="size" min="10" max="45" value="22">
+      <label for="surface">録画する範囲</label>
+      <select id="surface">
+        <option value="monitor">モニター（画面全体）</option>
+        <option value="window">アプリのウィンドウ</option>
+        <option value="browser">Chromeのタブ</option>
+        <option value="">毎回選ぶ</option>
+      </select>
+      <p class="hint" id="surfaceHint"></p>
+      <label for="quality">画質</label>
+      <select id="quality">
+        <option value="2500000">標準（2.5Mbps）</option>
+        <option value="5000000" selected>高画質（5Mbps）</option>
+        <option value="1200000">軽量（1.2Mbps）</option>
+      </select>
+      <div class="check"><input type="checkbox" id="usePanel" checked><span>録画中に操作パネルを最前面に表示</span></div>
+
+      <div class="btns">
+        <button id="pickBtn">🖥 画面を選ぶ（プレビュー）</button>
+        <button id="endShareBtn" class="small" style="display:none">画面の共有を終了</button>
+        <button id="startBtn">● 録画開始</button>
+        <button id="pauseBtn" disabled>一時停止</button>
+        <button id="stopBtn" disabled>■ 停止してリンク発行</button>
+      </div>
+      <div class="tools">
+        <button id="micBtn">🎤 マイク ON</button>
+        <button id="markBtn">✏️ マーカー</button>
+        <button id="shotBtn" style="grid-column:1/3">📷 スクリーンショットを共有</button>
+      </div>
+      <div class="colors" id="colors">線の色</div>
+      <div id="err"></div>
+      <p class="hint">
+        ・「画面を選ぶ」で録画前から画面を映せます。一度選べば、2本目以降は選択画面なしですぐ録画できます。<br>
+        ・ワイプは<b>ドラッグで移動</b>、<b>マウスホイールで拡大縮小</b>できます（録画中もOK）。<br>
+        ・操作パネルは他のアプリの上に浮かぶ小窓です。そこでもワイプを動かせます。<br>
+        ・モニター（画面全体）を録画すると操作パネルも映ります。パネルを別のモニターに移すか、設定でオフにしてください。
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>画像補正（ビデオフィルター）</h2>
+      <div class="check"><input type="checkbox" id="fxOn" checked><span>補正をオン</span></div>
+      <label for="fxSmooth">美肌（外見を補正） <span class="val" id="fxSmoothVal"></span></label>
+      <input type="range" id="fxSmooth" min="0" max="100" value="50">
+      <label for="fxBright">明るさ（暗い部屋の補正） <span class="val" id="fxBrightVal"></span></label>
+      <input type="range" id="fxBright" min="0" max="100" value="25">
+      <label for="fxWarm">色味（寒色 ↔ 暖色） <span class="val" id="fxWarmVal"></span></label>
+      <input type="range" id="fxWarm" min="-50" max="50" value="10">
+      <div class="btns"><button class="small" id="fxReset">おすすめ設定に戻す</button></div>
+      <p class="hint">左下の丸ワイプでリアルタイムに確認できます。</p>
+    </section>
+
+    <section class="panel">
+      <h2>背景（AIで人物を切り抜き）</h2>
+      <label for="bgMode">背景</label>
+      <select id="bgMode">
+        <option value="none">そのまま</option>
+        <option value="blur1">ぼかし（弱）</option>
+        <option value="blur2">ぼかし（強）</option>
+        <option value="image">バーチャル背景</option>
+      </select>
+      <div class="bgList" id="bgList"></div>
+      <input type="file" id="bgFile" accept="image/*" hidden>
+      <p class="hint" id="bgStatus"></p>
+      <p class="hint">バーチャル背景は「＋」から好きな画像を追加できます。映像の処理はすべてPCの中で行われます。</p>
+    </section>
+
+    <section class="panel">
+      <h2>アップロード設定（Cloudflare R2）</h2>
+      <div class="check"><input type="checkbox" id="useUpload" checked><span>停止したら自動でリンクを発行</span></div>
+      <label for="token">アップロード用パスワード（UPLOAD_TOKEN）</label>
+      <input type="password" id="token" placeholder="初回だけ入力（このPCに保存されます）">
+      <div class="btns"><button class="small" id="checkBtn">接続テスト</button></div>
+      <label for="defAccess">新しい録画・スクショの公開範囲</label>
+      <select id="defAccess">
+        <option value="public">🌐 リンクを知っている全員</option>
+        <option value="private">🔒 自分のみ</option>
+        <option value="password">🔑 パスワード付き</option>
+      </select>
+      <div id="defPwRow" style="display:none"><label for="defPw">視聴用パスワード</label><input type="password" id="defPw" placeholder="見る人に伝えるパスワード" autocomplete="new-password"></div>
+      <p class="hint">「自分のみ」は、このブラウザ（接続OKになった状態）か、所有者パスワードを入れた時だけ見られます。公開範囲とサムネイルは、あとから「⚙」でいつでも変えられます。</p>
+    </section>
+  </div>
+
+  <div>
+    <section class="panel">
+      <h2>プレビュー</h2>
+      <div class="stage" id="stage">
+        <div class="placeholder" id="ph">「🖥 画面を選ぶ」か「録画開始」を押すと、ここに画面が映ります<br>丸ワイプはドラッグで好きな位置へ動かせます</div>
+        <div id="countdown"></div>
+      </div>
+      <div class="status">
+        <span class="rec" id="recDot"></span><span id="stateText">待機中</span><span id="timer">00:00</span>
+        <span id="capInfo"></span>
+        <span id="upInfo"></span>
+      </div>
+
+      <div id="share">
+        <div class="msg" id="shareMsg">✓ リンクをコピーしました</div>
+        <a class="url" id="shareUrl" target="_blank"></a>
+        <div class="row">
+          <button class="small" id="copyBtn">🔗 もう一度コピー</button>
+          <button class="small" id="openBtn">開く</button>
+          <button class="small" id="setBtn">⚙ 公開範囲・サムネイル</button>
+        </div>
+      </div>
+
+      <div id="result">
+        <video id="playback" controls style="width:100%;border-radius:12px;background:#000"></video>
+        <div><a class="dl" id="dl" download>⬇ PCにも保存する</a></div>
+        <p class="hint" id="fmtInfo"></p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>🤖 Claude Codeで文字起こし・要約</h2>
+      <p class="hint" style="margin-top:0">録画をPC上のAIで文字起こしし、Claudeが要約・目次・やることを作って視聴ページに載せます。音声は外部に送られません。</p>
+      <p class="hint"><b>① インストール（最初に1回）</b>：WindowsのPowerShellに貼り付けて実行。途中でアップロード用パスワードを聞かれます。</p>
+      <pre id="installCmd" style="white-space:pre-wrap;word-break:break-all;background:#0f1115;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;margin:6px 0"></pre>
+      <button class="small" id="copyInstall">コマンドをコピー</button>
+      <p class="hint"><b>② 使い方</b>：Claude Codeに「NoteCastの最新の録画を要約して」、または動画のリンクを貼って「これを要約して」と頼むだけ。</p>
+    </section>
+
+    <section class="panel">
+      <h2>最近の録画</h2>
+      <ul id="history"></ul>
+      <p class="hint" id="histEmpty">まだありません</p>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+<div class="modal" id="dlg"><div class="box" id="dlgBody">
+  <h3>⚙ 公開範囲・サムネイル</h3>
+  <p class="hint" id="dlgUrl" style="margin-top:0;word-break:break-all"></p>
+  <label for="dlgTitle">タイトル</label>
+  <input type="text" id="dlgTitle">
+  <label>公開範囲</label>
+  <div class="radio"><input type="radio" name="dlgAccess" value="public" id="a1"><label for="a1" style="margin:0;color:var(--text)">🌐 リンクを知っている全員</label></div>
+  <div class="radio"><input type="radio" name="dlgAccess" value="private" id="a2"><label for="a2" style="margin:0;color:var(--text)">🔒 自分のみ</label></div>
+  <div class="radio"><input type="radio" name="dlgAccess" value="password" id="a3"><label for="a3" style="margin:0;color:var(--text)">🔑 パスワード付き</label></div>
+  <input type="password" id="dlgPw" autocomplete="new-password" style="display:none;margin-top:6px">
+  <div id="dlgThumbRow">
+    <label>サムネイル（リンクのプレビュー画像）</label>
+    <img class="thumb" id="dlgThumbImg" alt="サムネイル">
+    <p class="hint" id="dlgNoThumb">まだ設定されていません</p>
+    <div id="dlgFrame">
+      <video id="dlgVid" muted playsinline style="width:100%;border-radius:10px;background:#000;margin-top:8px" controls></video>
+      <div class="row"><button class="small" id="dlgUseFrame">🎞 この場面をサムネイルにする</button></div>
+    </div>
+    <div class="row"><button class="small" id="dlgPick">🖼 画像を選ぶ</button></div>
+    <input type="file" id="dlgFile" accept="image/*" hidden>
+  </div>
+  <p class="hint" id="dlgErr" style="color:#ff8a8a"></p>
+  <div class="row" style="justify-content:space-between">
+    <button class="small" id="dlgDel" style="background:#4a2326">🗑 削除</button>
+    <span class="row" style="margin:0"><button class="small" id="dlgClose">閉じる</button><button class="small" id="dlgSave" style="background:var(--accent)">保存</button></span>
+  </div>
+</div></div>
+<div class="modal" id="shotDlg"><div class="box">
+  <h3>📷 スクリーンショット</h3>
+  <div id="shotWrap"><canvas id="shotView"></canvas></div>
+  <p class="hint" id="shotSize"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="small" id="shotCancel">キャンセル</button>
+    <button class="small" id="shotAllBtn">画面全体を共有</button>
+    <button class="small" id="shotSelBtn" style="background:var(--accent)">選択範囲を共有</button>
+  </div>
+</div></div>
+
+<script>
+// 旧名（MyLoom）時代の保存設定を引き継ぐ
+for (const k of Object.keys(localStorage)) if (k.startsWith('myloom_')) { const n = 'notecast_' + k.slice(7); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k)); }
+const $ = s => document.querySelector(s);
+const API = location.origin;
+const PART_SIZE = 5 * 1024 * 1024; // R2の分割アップロード：最後以外は同じサイズ（5MB以上）
+
+let screenStream, camStream, micStream, recStream, recorder, chunks = [];
+let audioCtx, canvas, ctx, screenVid, camVid;
+let startAt = 0, pausedTotal = 0, pausedAt = 0, timerId, mimeType = '';
+let up = null;
+let pipWin = null, miniCanvas = null, tickCount = 0;
+
+// ワイプの位置（中心を0〜1で保存）と大きさ（画面の短辺に対する%）
+const bubble = Object.assign({ x: 0.14, y: 0.78, size: 22 }, JSON.parse(localStorage.getItem('notecast_bubble') || '{}'));
+const saveBubble = () => localStorage.setItem('notecast_bubble', JSON.stringify(bubble));
+
+function showErr(msg) { $('#err').textContent = msg || ''; }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2500); }
+
+// =====================================================================
+// 画像補正（WebGL）：美肌（エッジを残すぼかし＋肌色マスク）・明るさ・色味
+// 出力は正方形・左右反転済みのキャンバス（camOut）
+// =====================================================================
+const camOut = document.createElement('canvas'); // 補正処理用（画面には置かない＝GPUが弱いPCでも重くならない）
+camOut.width = camOut.height = 2;
+const camView = document.createElement('canvas'); // 画面に表示するプレビュー用
+camView.id = 'camPreview';
+const camViewCtx = camView.getContext('2d');
+function drawCamView() {
+  if (camView.style.display === 'none' || camOut.width <= 2) return;
+  if (camView.width !== 320) camView.width = camView.height = 320;
+  camViewCtx.drawImage(camOut, 0, 0, 320, 320);
+}
+let gl = null, glProg = null, glTex = null, maskTex = null, bgTex = null, glU = {};
+const VS = `attribute vec2 p; uniform vec4 crop; varying vec2 v; varying vec2 o;
+void main(){ vec2 q = p*0.5+0.5; v = vec2(crop.x + (1.0-q.x)*crop.z, crop.y + (1.0-q.y)*crop.w); o = vec2(q.x, 1.0-q.y); gl_Position = vec4(p,0.0,1.0); }`;
+const FS = `precision mediump float;
+varying vec2 v; varying vec2 o;
+uniform sampler2D t, maskT, bgT; uniform vec2 rad; uniform float smoothAmt, bright, warm, bgMode;
+vec3 adjust(vec3 c){
+  c = pow(max(c, 0.0), vec3(1.0 / (1.0 + bright * 0.9))); // 暗部を持ち上げる
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = mix(vec3(l), c, 1.0 + bright * 0.15);            // 明るくした分の色の薄さを補う
+  return c + vec3(warm * 0.05, warm * 0.012, -warm * 0.05); // 色味
+}
+void main(){
+  vec3 c0 = texture2D(t, v).rgb;
+  vec3 c = c0;
+  if (smoothAmt > 0.0) {
+    // エッジを保つぼかし（色が近い画素だけ平均＝目・眉・輪郭はくっきり残る）
+    vec3 sum = c0; float ws = 1.0;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.5236;
+      vec2 dir = vec2(cos(a), sin(a));
+      for (int j = 1; j <= 3; j++) {
+        vec3 s = texture2D(t, v + dir * rad * float(j)).rgb;
+        vec3 d = s - c0;
+        float w = exp(-dot(d, d) * 45.0) / float(j);
+        sum += s * w; ws += w;
+      }
+    }
+    // 肌色マスク（YCbCr）
+    float y = dot(c0, vec3(0.299, 0.587, 0.114));
+    float cb = (c0.b - y) * 0.564 + 0.5;
+    float cr = (c0.r - y) * 0.713 + 0.5;
+    float skin = smoothstep(0.26, 0.32, cb) * (1.0 - smoothstep(0.49, 0.54, cb))
+               * smoothstep(0.50, 0.55, cr) * (1.0 - smoothstep(0.68, 0.73, cr));
+    c = mix(c0, sum / ws, smoothAmt * (0.25 + 0.75 * skin));
+    c += skin * smoothAmt * 0.035;                     // 肌をほんのり明るく
+  }
+  c = adjust(c);
+  if (bgMode > 0.5) {
+    // 人物マスク（AI）で背景だけ差し替える：1=ぼかし（縮小してぼかしたカメラ映像） 2=バーチャル背景（画像）
+    float m = smoothstep(0.4, 0.75, texture2D(maskT, v).r);
+    vec3 b = bgMode < 1.5 ? adjust(texture2D(bgT, v).rgb) : texture2D(bgT, o).rgb;
+    c = mix(b, c, m);
+  }
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`;
+function newTex(unit) {
+  const tx = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tx);
+  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+  [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
+  return tx;
+}
+function initGL() {
+  gl = camOut.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false });
+  if (!gl) return false;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  glProg = gl.createProgram();
+  gl.attachShader(glProg, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(glProg, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(glProg);
+  if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(glProg));
+  gl.useProgram(glProg);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(glProg, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  glTex = newTex(0); maskTex = newTex(1); bgTex = newTex(2);
+  ['crop', 'rad', 'smoothAmt', 'bright', 'warm', 'bgMode', 't', 'maskT', 'bgT'].forEach(n => glU[n] = gl.getUniformLocation(glProg, n));
+  gl.uniform1i(glU.t, 0); gl.uniform1i(glU.maskT, 1); gl.uniform1i(glU.bgT, 2);
+  return true;
+}
+
+// =====================================================================
+// 背景ぼかし・バーチャル背景（MediaPipe 人物セグメンテーション）
+// =====================================================================
+const MP_VER = '1.4.0';
+const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`;
+const MP_MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+let segmenter = null, segLoading = null, lastSegTs = 0;
+let maskF = null, maskBuf = null, maskW = 0, maskH = 0, maskFresh = false, maskReady = false;
+let bgSource = '';               // いまbgTexに入っている画像（'blur' / 'img:キー'）
+const blurCanvas = document.createElement('canvas');
+const blurCtx = blurCanvas.getContext('2d');
+const bgMode = () => $('#bgMode').value;   // none / blur1 / blur2 / image
+function bgStatus(msg) { $('#bgStatus').textContent = msg || ''; }
+
+function ensureSegmenter() {
+  if (segmenter) return Promise.resolve(segmenter);
+  if (segLoading) return segLoading;
+  segLoading = (async () => {
+    bgStatus('AIモデルを読み込み中…（初回のみ数秒）');
+    // 自分のCloudflareに置いたファイルを優先。無ければ公式配布元（CDN）から読み込む
+    const local = await fetch('/mp/vision_bundle.mjs', { method: 'HEAD' }).then(r => r.ok).catch(() => false);
+    const base = local ? location.origin + '/mp' : MP_CDN;
+    const model = local ? location.origin + '/mp/selfie_segmenter.tflite' : MP_MODEL_CDN;
+    const { FilesetResolver, ImageSegmenter } = await import(base + '/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(base + '/wasm');
+    const opts = delegate => ({ baseOptions: { modelAssetPath: model, delegate }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false });
+    try { segmenter = await ImageSegmenter.createFromOptions(files, opts('GPU')); }
+    catch (e) { segmenter = await ImageSegmenter.createFromOptions(files, opts('CPU')); }
+    bgStatus('');
+    return segmenter;
+  })().catch(e => { segLoading = null; bgStatus('AIモデルを読み込めませんでした: ' + e.message); throw e; });
+  return segLoading;
+}
+
+function runSeg() {
+  if (!segmenter || !camVid || !camVid.videoWidth) return;
+  let ts = performance.now();
+  if (ts <= lastSegTs) ts = lastSegTs + 0.1;
+  lastSegTs = ts;
+  const res = segmenter.segmentForVideo(camVid, ts);
+  const masks = res.confidenceMasks || [];
+  const mk = masks[masks.length - 1]; // 人物らしさ（0〜1）
+  if (mk) {
+    const a = mk.getAsFloat32Array();
+    if (!maskF || maskF.length !== a.length) { maskF = new Float32Array(a); maskBuf = new Uint8Array(a.length); }
+    for (let i = 0; i < a.length; i++) {
+      maskF[i] = maskF[i] * 0.3 + a[i] * 0.7; // 前のコマと混ぜて輪郭のチラつきを抑える
+      maskBuf[i] = maskF[i] * 255;
+    }
+    maskW = mk.width; maskH = mk.height; maskFresh = true;
+  }
+  if (res.close) res.close(); else masks.forEach(m => m.close && m.close());
+}
+
+// バーチャル背景の画像（プリセット＋アップロード）
+const BG_PRESETS = {
+  office: c => { const g = c.createLinearGradient(0, 0, 0, 640); g.addColorStop(0, '#e9e4da'); g.addColorStop(1, '#bfb4a3'); c.fillStyle = g; c.fillRect(0, 0, 640, 640);
+    c.filter = 'blur(14px)'; c.fillStyle = '#f8f6f1'; c.fillRect(60, 80, 220, 300); c.fillRect(360, 80, 220, 300);
+    c.fillStyle = '#7d8f6a'; c.beginPath(); c.ellipse(520, 470, 70, 110, 0, 0, 7); c.fill(); c.fillStyle = '#8a6f55'; c.fillRect(0, 520, 640, 120); c.filter = 'none'; },
+  blue: c => { const g = c.createLinearGradient(0, 0, 640, 640); g.addColorStop(0, '#5b8def'); g.addColorStop(1, '#1e3a8a'); c.fillStyle = g; c.fillRect(0, 0, 640, 640); },
+  dark: c => { const g = c.createRadialGradient(320, 260, 40, 320, 320, 520); g.addColorStop(0, '#3b3f52'); g.addColorStop(1, '#0b0c12'); c.fillStyle = g; c.fillRect(0, 0, 640, 640); },
+  warm: c => { const g = c.createLinearGradient(0, 0, 640, 640); g.addColorStop(0, '#fbd3a5'); g.addColorStop(1, '#e98a7a'); c.fillStyle = g; c.fillRect(0, 0, 640, 640); },
+};
+const bgImages = {}; // キー → canvas(640x640)
+function presetCanvas(key) {
+  if (!bgImages[key]) { const cv = document.createElement('canvas'); cv.width = cv.height = 640; BG_PRESETS[key](cv.getContext('2d')); bgImages[key] = cv; }
+  return bgImages[key];
+}
+function coverSquare(img) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 640;
+  const s = Math.min(img.width, img.height);
+  cv.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 640, 640);
+  return cv;
+}
+let bgKey = localStorage.getItem('notecast_bgkey') || 'office';
+function renderBgList() {
+  const list = $('#bgList'); list.innerHTML = '';
+  const keys = [...Object.keys(BG_PRESETS), ...(bgImages.upload ? ['upload'] : [])];
+  keys.forEach(k => {
+    const cv = k === 'upload' ? bgImages.upload : presetCanvas(k);
+    const b = document.createElement('button');
+    b.className = 'bgItem' + (k === bgKey ? ' sel' : '');
+    b.style.backgroundImage = `url(${cv.toDataURL('image/jpeg', 0.6)})`;
+    b.title = k === 'upload' ? 'アップロードした画像' : k;
+    b.onclick = () => { bgKey = k; localStorage.setItem('notecast_bgkey', k); bgSource = ''; renderBgList(); };
+    list.appendChild(b);
+  });
+  const add = document.createElement('button');
+  add.className = 'bgItem add'; add.textContent = '＋'; add.title = '画像をアップロード';
+  add.onclick = () => $('#bgFile').click();
+  list.appendChild(add);
+}
+function loadUploadedBg(dataUrl) {
+  return new Promise(res => { const im = new Image(); im.onload = () => { bgImages.upload = coverSquare(im); res(); }; im.onerror = res; im.src = dataUrl; });
+}
+$('#bgFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  await loadUploadedBg(url);
+  try { localStorage.setItem('notecast_bgimg', bgImages.upload.toDataURL('image/jpeg', 0.85)); } catch (err) { }
+  bgKey = 'upload'; localStorage.setItem('notecast_bgkey', 'upload'); bgSource = '';
+  $('#bgMode').value = 'image'; onBgModeChange();
+  renderBgList();
+  e.target.value = '';
+};
+function onBgModeChange() {
+  const m = bgMode();
+  localStorage.setItem('notecast_bgmode', m);
+  $('#bgList').style.display = m === 'image' ? 'flex' : 'none';
+  bgSource = '';
+  if (m !== 'none') {
+    if (!gl) { bgStatus('このPCでは背景機能を使えません（WebGL非対応）'); return; }
+    ensureSegmenter().catch(() => { });
+  }
+}
+// 背景用テクスチャを更新（ぼかしは毎コマ、画像は切り替えた時だけ）
+function updateBgTexture(m) {
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, bgTex);
+  if (m === 'blur1' || m === 'blur2') {
+    const vw = camVid.videoWidth, vh = camVid.videoHeight;
+    const w = m === 'blur2' ? 48 : 96, h = Math.round(w * vh / vw), pad = 6;
+    if (blurCanvas.width !== w || blurCanvas.height !== h) { blurCanvas.width = w; blurCanvas.height = h; }
+    blurCtx.filter = 'blur(2px)';
+    blurCtx.drawImage(camVid, -pad, -pad, w + pad * 2, h + pad * 2);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, blurCanvas);
+    bgSource = 'blur';
+  } else if (m === 'image' && bgSource !== 'img:' + bgKey) {
+    const cv = bgKey === 'upload' && bgImages.upload ? bgImages.upload : presetCanvas(BG_PRESETS[bgKey] ? bgKey : 'office');
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, cv);
+    bgSource = 'img:' + bgKey;
+  }
+}
+
+let ctx2dFallback = null;
+function processCam() {
+  if (!camVid || !camVid.videoWidth) return false;
+  const vw = camVid.videoWidth, vh = camVid.videoHeight, s = Math.min(vw, vh);
+  const S = Math.min(s, fxMaxSize);
+  if (camOut.width !== S) { camOut.width = camOut.height = S; }
+  const on = $('#fxOn').checked;
+  if (gl) {
+    gl.viewport(0, 0, S, S);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, glTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, camVid);
+    // 背景
+    const m = bgMode();
+    let mode = 0;
+    if (m !== 'none' && segmenter) {
+      if (maskFresh) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, maskTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, maskW, maskH, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, maskBuf);
+        maskFresh = false; maskReady = true;
+      }
+      if (maskReady) { updateBgTexture(m); mode = m === 'image' ? 2 : 1; }
+    }
+    gl.uniform1f(glU.bgMode, mode);
+    gl.uniform4f(glU.crop, (vw - s) / 2 / vw, (vh - s) / 2 / vh, s / vw, s / vh);
+    const r = s / 260; // 美肌のぼかし半径（カメラ解像度に比例）
+    gl.uniform2f(glU.rad, r / vw, r / vh);
+    gl.uniform1f(glU.smoothAmt, on ? $('#fxSmooth').value / 100 : 0);
+    gl.uniform1f(glU.bright, on ? $('#fxBright').value / 100 : 0);
+    gl.uniform1f(glU.warm, on ? $('#fxWarm').value / 100 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  } else {
+    ctx2dFallback = ctx2dFallback || camOut.getContext('2d');
+    const c = ctx2dFallback;
+    c.save(); c.translate(S, 0); c.scale(-1, 1);
+    c.filter = on ? `brightness(${1 + $('#fxBright').value / 250}) blur(${$('#fxSmooth').value / 100}px)` : 'none';
+    c.drawImage(camVid, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, S, S);
+    c.restore();
+  }
+  return true;
+}
+
+// 背景タブでも止まらないタイマー（Worker）：カメラ補正・合成・操作パネルの描画を回す
+const ticker = new Worker(URL.createObjectURL(new Blob(
+  [`let id;onmessage=e=>{clearInterval(id);if(e.data>0)id=setInterval(()=>postMessage(0),e.data);}`], { type: 'text/javascript' })));
+// PCが重いとき：①処理が追いつかない分は飛ばす ②AI判定は間引く ③補正の解像度を下げる
+let lastTickEnd = 0, tickCost = 0, segCost = 0, fxMaxSize = 720, segEvery = 1;
+ticker.onmessage = () => {
+  const t0 = performance.now();
+  if (t0 - lastTickEnd < 15) return;
+  tickCount++;
+  if (segmenter && bgMode() !== 'none' && tickCount % segEvery === 0) {
+    try { runSeg(); } catch (e) { console.warn(e); }
+    const t = performance.now() - t0;
+    segCost = segCost * 0.8 + t * 0.2;
+    segEvery = segCost > 40 ? 3 : segCost > 20 ? 2 : 1; // 人物の判定は数コマに1回でも見た目はほぼ変わらない
+  }
+  const t1 = performance.now();
+  if (processCam() && !canvas) drawCamView();
+  if (canvas) draw();
+  if (miniCanvas && (tickCount % 3 === 0 || strokes.length)) drawMini();
+  lastTickEnd = performance.now();
+  tickCost = tickCost * 0.8 + (lastTickEnd - t1) * 0.2;
+  if (tickCost > 22 && fxMaxSize > 240 && tickCount % 15 === 0) { fxMaxSize = Math.max(240, Math.round(fxMaxSize * 0.8)); tickCost = 0; }
+};
+function updateTicker() { ticker.postMessage(camVid || canvas ? 33 : 0); }
+
+// =====================================================================
+// ワイプのドラッグ移動・ホイールで拡大縮小
+// =====================================================================
+function bubbleGeom(W, H) {
+  const d = Math.min(W, H) * bubble.size / 100;
+  const cx = Math.min(Math.max(bubble.x * W, d / 2), W - d / 2);
+  const cy = Math.min(Math.max(bubble.y * H, d / 2), H - d / 2);
+  return { cx, cy, d };
+}
+function layoutPreviewBubble() {
+  const st = $('#stage');
+  const { cx, cy, d } = bubbleGeom(st.clientWidth, st.clientHeight);
+  Object.assign(camView.style, { left: (cx - d / 2) + 'px', top: (cy - d / 2) + 'px', width: d + 'px', height: d + 'px' });
+  $('#size').value = bubble.size;
+  $('#sizeVal').textContent = Math.round(bubble.size) + '%';
+}
+// el：イベントを受ける要素、surface()：映像として見えている面（その矩形＝画面全体として扱う）
+function makeDraggable(el, surface) {
+  let drag = null;
+  const pos = e => { const r = surface().getBoundingClientRect(); return { r, x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const hit = p => { const g = bubbleGeom(p.r.width, p.r.height); return Math.hypot(p.x - g.cx, p.y - g.cy) <= g.d / 2 ? g : null; };
+  let pen = null;
+  el.addEventListener('pointerdown', e => {
+    if (markerOn && canvas) {
+      const p = pos(e);
+      if (p.x < 0 || p.y < 0 || p.x > p.r.width || p.y > p.r.height) return;
+      pen = { color: markerColor, pts: [[p.x / p.r.width, p.y / p.r.height]], end: 0 };
+      strokes.push(pen);
+      el.setPointerCapture(e.pointerId); e.preventDefault();
+      return;
+    }
+    if (!camVid) return;
+    const p = pos(e), g = hit(p);
+    if (!g) return;
+    drag = { dx: p.x - g.cx, dy: p.y - g.cy };
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    e.preventDefault();
+  });
+  el.addEventListener('pointermove', e => {
+    const p = pos(e);
+    if (pen) { pen.pts.push([Math.min(Math.max(p.x / p.r.width, 0), 1), Math.min(Math.max(p.y / p.r.height, 0), 1)]); return; }
+    if (!drag) { el.classList.toggle('hoverBubble', !!(camVid && !markerOn && hit(p))); return; }
+    bubble.x = Math.min(Math.max((p.x - drag.dx) / p.r.width, 0), 1);
+    bubble.y = Math.min(Math.max((p.y - drag.dy) / p.r.height, 0), 1);
+    // 端に寄せたとき、はみ出さない位置に丸める
+    const g = bubbleGeom(p.r.width, p.r.height);
+    bubble.x = g.cx / p.r.width; bubble.y = g.cy / p.r.height;
+    layoutPreviewBubble();
+  });
+  const end = () => {
+    if (pen) { pen.end = performance.now(); pen = null; }
+    if (drag) { drag = null; el.classList.remove('dragging'); saveBubble(); }
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('wheel', e => {
+    if (!camVid || !hit(pos(e))) return;
+    e.preventDefault();
+    bubble.size = Math.min(45, Math.max(10, bubble.size - Math.sign(e.deltaY) * 1.5));
+    layoutPreviewBubble(); saveBubble();
+  }, { passive: false });
+}
+makeDraggable($('#stage'), () => canvas && canvas.isConnected ? canvas : $('#stage'));
+window.addEventListener('resize', layoutPreviewBubble);
+$('#size').oninput = () => { bubble.size = +$('#size').value; layoutPreviewBubble(); saveBubble(); };
+
+// =====================================================================
+// アップロード
+// =====================================================================
+const token = () => $('#token').value.trim();
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(API + path, { ...opts, headers: { ...(opts.headers || {}), authorization: 'Bearer ' + token() } });
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 100)}`);
+  return res.json();
+}
+async function checkConn(silent) {
+  if (!token()) { $('#conn').textContent = '未接続（パスワード未入力）'; return false; }
+  try {
+    await apiFetch('/api/check');
+    $('#conn').textContent = '● Cloudflare接続OK'; $('#conn').style.color = '#7ee2a8';
+    if (!silent) toast('接続OK');
+    return true;
+  } catch (e) {
+    $('#conn').textContent = '接続エラー'; $('#conn').style.color = '#ff8a8a';
+    if (!silent) showErr('接続できません。パスワードを確認してください: ' + e.message);
+    return false;
+  }
+}
+async function withRetry(fn, tries = 4) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) { if (i >= tries - 1) throw e; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+  }
+}
+function enqueuePart(blob) {
+  const n = up.partNo++;
+  const u = up;
+  u.queue = u.queue.then(async () => {
+    if (u.failed) return;
+    try {
+      const part = await withRetry(() =>
+        apiFetch(`/api/part/${u.id}?uploadId=${encodeURIComponent(u.uploadId)}&n=${n}`, { method: 'PUT', body: blob }));
+      u.parts.push({ partNumber: part.partNumber, etag: part.etag });
+      u.sent += blob.size;
+      $('#upInfo').textContent = `☁ ${(u.sent / 1048576).toFixed(1)}MB 送信済み`;
+    } catch (e) {
+      u.failed = e;
+      $('#upInfo').textContent = '☁ アップロード失敗（PCには保存できます）';
+    }
+  });
+}
+function feedUpload(data) {
+  if (!up || up.failed) return;
+  up.buf.push(data); up.bufSize += data.size;
+  while (up.bufSize >= PART_SIZE) {
+    const all = new Blob(up.buf);
+    enqueuePart(all.slice(0, PART_SIZE));
+    const rest = all.slice(PART_SIZE);
+    up.buf = [rest]; up.bufSize = rest.size;
+  }
+}
+async function finishUpload() {
+  const u = up;
+  if (u.bufSize > 0 || u.partNo === 1) enqueuePart(new Blob(u.buf));
+  u.buf = []; u.bufSize = 0;
+  await u.queue;
+  if (u.failed) throw u.failed;
+  await withRetry(() => apiFetch(`/api/complete/${u.id}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ uploadId: u.uploadId, parts: u.parts })
+  }));
+}
+
+// =====================================================================
+// クリップボード
+// =====================================================================
+async function copyLink(url) {
+  // 操作パネル（小窓）で停止した時は、小窓側のクリップボードを使う
+  const targets = [];
+  if (pipWin && !pipWin.closed && pipWin.document.hasFocus()) targets.push(pipWin.navigator.clipboard);
+  targets.push(navigator.clipboard);
+  for (const cb of targets) { try { await cb.writeText(url); return true; } catch (e) { } }
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const n = new Notification('録画リンクの準備ができました', { body: 'クリックしてリンクをコピー', requireInteraction: true });
+    n.onclick = async () => { window.focus(); n.close(); if (await copyLink(url)) { setShare(url, '✓ リンクをコピーしました'); toast('リンクをコピーしました'); } };
+  }
+  return false;
+}
+function setShare(url, msg) {
+  $('#share').style.display = 'block';
+  $('#shareMsg').textContent = msg;
+  $('#shareUrl').textContent = url; $('#shareUrl').href = url;
+}
+$('#copyBtn').onclick = async () => { if (await copyLink($('#shareUrl').href)) { $('#shareMsg').textContent = '✓ リンクをコピーしました'; toast('コピーしました'); } };
+$('#openBtn').onclick = () => window.open($('#shareUrl').href, '_blank');
+
+// =====================================================================
+// 履歴
+// =====================================================================
+function loadHist() { try { return JSON.parse(localStorage.getItem('notecast_hist') || '[]'); } catch (e) { return []; } }
+function addHist(item) { const h = loadHist(); h.unshift(item); localStorage.setItem('notecast_hist', JSON.stringify(h.slice(0, 30))); renderHist(); }
+function renderHist() {
+  const h = loadHist(), ul = $('#history');
+  ul.innerHTML = '';
+  $('#histEmpty').style.display = h.length ? 'none' : 'block';
+  h.forEach(it => {
+    const li = document.createElement('li');
+    const a = document.createElement('a'); a.href = it.url; a.target = '_blank'; a.textContent = it.title;
+    const s = document.createElement('span'); s.textContent = it.dur;
+    const b = document.createElement('button'); b.className = 'small'; b.textContent = 'コピー';
+    b.onclick = async () => { if (await copyLink(it.url)) toast('コピーしました'); };
+    const g = document.createElement('button'); g.className = 'small'; g.textContent = '⚙'; g.title = '公開範囲・サムネイル';
+    g.onclick = () => openSettings(it.id || idFromUrl(it.url));
+    const badge = document.createElement('span'); badge.className = 'badge';
+    badge.textContent = { private: '🔒', password: '🔑' }[it.access] || '';
+    li.append(badge, a, s, b, g); ul.appendChild(li);
+  });
+}
+
+// =====================================================================
+// デバイス
+// =====================================================================
+async function loadDevices() {
+  try {
+    const tmp = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    tmp.getTracks().forEach(t => t.stop());
+  } catch (e) { }
+  const devs = await navigator.mediaDevices.enumerateDevices();
+  const fill = (sel, kind) => {
+    sel.innerHTML = '';
+    devs.filter(d => d.kind === kind).forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId; o.textContent = d.label || `${kind} ${i + 1}`;
+      sel.appendChild(o);
+    });
+  };
+  fill($('#camSel'), 'videoinput');
+  fill($('#micSel'), 'audioinput');
+  startCam();
+}
+async function startCam() {
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null; camVid = null;
+  camView.style.display = 'none';
+  updateTicker();
+  if (!$('#useCam').checked) return;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: $('#camSel').value ? { exact: $('#camSel').value } : undefined, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    camVid = await mkVideo(camStream);
+    if (!canvas) camView.style.display = 'block';
+    layoutPreviewBubble();
+    updateTicker();
+  } catch (e) { showErr('カメラを使えませんでした: ' + e.message); }
+}
+function pickMime() {
+  const cands = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return cands.find(m => MediaRecorder.isTypeSupported(m)) || '';
+}
+function mkVideo(stream) {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.srcObject = stream;
+  return v.play().then(() => v);
+}
+
+// =====================================================================
+// 合成描画（画面＋丸ワイプ）
+// =====================================================================
+function draw() {
+  const sv = screenVid;
+  if (!sv || !sv.videoWidth) return;
+  if (canvas.width !== sv.videoWidth || canvas.height !== sv.videoHeight) { canvas.width = sv.videoWidth; canvas.height = sv.videoHeight; }
+  const W = canvas.width, H = canvas.height;
+  ctx.drawImage(sv, 0, 0, W, H);
+  if (camVid && camOut.width > 2) {
+    const { cx, cy, d } = bubbleGeom(W, H);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = d * 0.08;
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fillStyle = '#000'; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(camOut, cx - d / 2, cy - d / 2, d, d);
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(3, d * 0.025); ctx.strokeStyle = '#fff'; ctx.stroke();
+  }
+  if (strokes.length) drawStrokes(ctx, W, H);
+}
+
+// =====================================================================
+// 操作パネル（Document Picture-in-Picture：他のアプリの上に浮かぶ小窓）
+// =====================================================================
+async function openPanel() {
+  if (!$('#usePanel').checked || !('documentPictureInPicture' in window)) return;
+  try {
+    pipWin = await documentPictureInPicture.requestWindow({ width: 340, height: 260 });
+  } catch (e) { pipWin = null; return; }
+  const d = pipWin.document;
+  d.title = 'NoteCast';
+  const st = d.createElement('style');
+  st.textContent = `body{margin:0;background:#0f1115;color:#e8eaf0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;height:100vh}
+    .mini{flex:1;display:flex;align-items:center;justify-content:center;padding:8px 8px 0;min-height:0;touch-action:none;user-select:none}
+    .mini canvas{max-width:100%;max-height:100%;border-radius:6px;background:#000}
+    .mini.dragging, .mini.hoverBubble{cursor:grab}
+    .bar{display:flex;gap:8px;align-items:center;padding:8px}
+    .dot{width:10px;height:10px;border-radius:50%;background:#e5484d;animation:b 1s infinite}@keyframes b{50%{opacity:.2}}
+    .t{font-weight:700;font-variant-numeric:tabular-nums;flex:1}
+    button{border:0;border-radius:8px;padding:8px 12px;font-weight:700;color:#fff;background:#2a2f3a;cursor:pointer}
+    .stop{background:#6c5ce7}.hint{font-size:11px;color:#9aa3b2;text-align:center;padding:0 8px}
+    button.on{background:#f5c26b;color:#1a1a1a}button.off{background:#4a2326}.mini.marking,.mini.marking canvas{cursor:crosshair}`;
+  d.head.appendChild(st);
+  d.body.innerHTML = `<div class="mini" id="m"></div><div class="hint" id="h">準備中…</div>
+    <div class="bar"><span class="dot" id="dot"></span><span class="t" id="t">00:00</span>
+    <button id="mic" title="マイクのオン/オフ">🎤</button><button id="mk" title="マーカー">✏️</button>
+    <button id="p">⏸</button><button class="stop" id="s">■ 停止</button></div>`;
+  d.getElementById('mic').onclick = toggleMic;
+  d.getElementById('mk').onclick = () => setMarker(!markerOn);
+  setMic($('#useMic').checked); setMarker(markerOn);
+  d.getElementById('p').onclick = togglePause;
+  d.getElementById('s').onclick = stop;
+  pipWin.addEventListener('pagehide', () => { pipWin = null; miniCanvas = null; });
+}
+function setupPanelPreview() {
+  if (!pipWin) return;
+  const d = pipWin.document;
+  if (canvas) {
+    miniCanvas = d.createElement('canvas');
+    d.getElementById('m').appendChild(miniCanvas);
+    makeDraggable(d.getElementById('m'), () => miniCanvas);
+    d.getElementById('h').textContent = 'ワイプはドラッグで移動／✏️で線を描ける';
+  } else {
+    d.getElementById('h').textContent = '録画中';
+  }
+}
+function drawMini() {
+  if (!canvas || !canvas.width) return;
+  const w = 320, h = Math.round(w * canvas.height / canvas.width);
+  if (miniCanvas.width !== w || miniCanvas.height !== h) { miniCanvas.width = w; miniCanvas.height = h; }
+  miniCanvas.getContext('2d').drawImage(canvas, 0, 0, w, h);
+}
+function updatePanel() {
+  if (!pipWin) return;
+  const d = pipWin.document;
+  d.getElementById('t').textContent = $('#timer').textContent;
+  const paused = recorder && recorder.state === 'paused';
+  d.getElementById('p').textContent = paused ? '▶' : '⏸';
+  d.getElementById('dot').style.visibility = paused ? 'hidden' : 'visible';
+}
+function closePanel() { if (pipWin) { pipWin.close(); pipWin = null; miniCanvas = null; } }
+
+// =====================================================================
+// 録画
+// =====================================================================
+async function countdown(n) {
+  const el = $('#countdown');
+  el.style.display = 'flex';
+  for (let i = n; i > 0; i--) { el.textContent = i; if (pipWin) pipWin.document.getElementById('h').textContent = `${i}秒後に録画開始`; await new Promise(r => setTimeout(r, 1000)); }
+  el.style.display = 'none';
+}
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const elapsed = () => (recorder && recorder.state === 'paused' ? pausedAt : Date.now()) - startAt - pausedTotal;
+function tick() { $('#timer').textContent = fmt(elapsed()); updatePanel(); }
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+// 録画している範囲（種類と解像度）を表示
+const SURFACE_NAMES = { monitor: 'モニター', window: 'ウィンドウ', browser: 'タブ' };
+function showCaptureInfo(track) {
+  const st = track.getSettings ? track.getSettings() : {};
+  const kind = SURFACE_NAMES[st.displaySurface] || '画面';
+  const size = st.width && st.height ? ` ${st.width}×${st.height}` : '';
+  $('#capInfo').textContent = `🖥 ${kind}${size}`;
+  const want = $('#surface').value;
+  if (want && st.displaySurface && st.displaySurface !== want) {
+    $('#capInfo').textContent += `（設定は「${SURFACE_NAMES[want]}」でした）`;
+  }
+}
+function updateSurfaceHint() {
+  const v = $('#surface').value;
+  localStorage.setItem('notecast_surface', v);
+  $('#surfaceHint').textContent = {
+    monitor: '録画開始時、Chromeの選択画面が「画面全体」で開きます。録画したいモニターをクリックしてください。操作パネルは録画しないモニターへ移動すると映りません。',
+    window: '録画開始時、開いているアプリの一覧が出ます。録画したいウィンドウを選んでください。',
+    browser: '録画開始時、Chromeのタブの一覧が出ます。タブの音も録音できます。',
+    '': '録画開始のたびに、モニター・ウィンドウ・タブから選びます。'
+  }[v];
+}
+
+// =====================================================================
+// 公開範囲（新しい録画・スクリーンショットの初期値）
+// =====================================================================
+const ACCESS_NAMES = { public: '🌐 リンクを知っている全員', private: '🔒 自分のみ', password: '🔑 パスワード付き' };
+function accessParams() {
+  const access = $('#defAccess').value;
+  return access === 'password' ? { access, password: $('#defPw').value } : { access };
+}
+function checkAccessReady() {
+  if ($('#useUpload').checked && $('#defAccess').value === 'password' && !$('#defPw').value) {
+    showErr('「パスワード付き」にする場合は、視聴用パスワードを入力してください'); return false;
+  }
+  return true;
+}
+function onDefAccessChange() {
+  localStorage.setItem('notecast_access', $('#defAccess').value);
+  $('#defPwRow').style.display = $('#defAccess').value === 'password' ? 'block' : 'none';
+}
+
+// =====================================================================
+// マイクのオン/オフ（録画中も切り替え可）
+// =====================================================================
+let micGain = null;
+function setMic(on) {
+  $('#useMic').checked = on;
+  if (micGain) micGain.gain.setTargetAtTime(on ? 1 : 0, audioCtx.currentTime, 0.02);
+  const label = on ? '🎤 マイク ON' : '🔇 マイク OFF';
+  $('#micBtn').textContent = label;
+  $('#micBtn').classList.toggle('off', !on);
+  if (pipWin) { const b = pipWin.document.getElementById('mic'); if (b) { b.textContent = on ? '🎤' : '🔇'; b.classList.toggle('off', !on); } }
+}
+const toggleMic = () => setMic(!$('#useMic').checked);
+
+// =====================================================================
+// マーカー（プレビュー／操作パネルの上に描いた線が録画に映る。数秒で消える）
+// =====================================================================
+let markerOn = false, markerColor = '#ff3b30';
+const strokes = [];
+const MARK_HOLD = 1800, MARK_FADE = 700;
+function setMarker(on) {
+  if (on && !canvas) { toast('先に「画面を選ぶ」で画面を映してください'); on = false; }
+  markerOn = on;
+  $('#markBtn').classList.toggle('on', on);
+  $('#stage').classList.toggle('marking', on);
+  if (pipWin) {
+    const b = pipWin.document.getElementById('mk'); if (b) b.classList.toggle('on', on);
+    const m = pipWin.document.getElementById('m'); if (m) m.classList.toggle('marking', on);
+  }
+}
+function drawStrokes(c, W, H) {
+  const now = performance.now();
+  for (let i = strokes.length - 1; i >= 0; i--) {
+    const s = strokes[i];
+    const a = s.end ? 1 - Math.max(0, now - s.end - MARK_HOLD) / MARK_FADE : 1;
+    if (a <= 0) { strokes.splice(i, 1); continue; }
+    if (s.pts.length < 1) continue;
+    c.save();
+    c.globalAlpha = a;
+    c.lineCap = c.lineJoin = 'round';
+    c.strokeStyle = s.color;
+    c.lineWidth = Math.max(4, Math.min(W, H) * 0.007);
+    c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = c.lineWidth;
+    c.beginPath();
+    c.moveTo(s.pts[0][0] * W, s.pts[0][1] * H);
+    for (const [x, y] of s.pts) c.lineTo(x * W, y * H);
+    if (s.pts.length === 1) c.lineTo(s.pts[0][0] * W + 0.1, s.pts[0][1] * H);
+    c.stroke();
+    c.restore();
+  }
+}
+
+// =====================================================================
+// サムネイル
+// =====================================================================
+let autoThumb = null;   // 録画中に自動で撮るサムネイル（Promise<Blob>）
+let lastLocal = null;   // 直前の録画（{id, url}）：好きな場面をサムネイルにする用
+function canvasToJpeg(src, maxW = 1280) {
+  const w = Math.min(maxW, src.videoWidth || src.width), h = Math.round(w * (src.videoHeight || src.height) / (src.videoWidth || src.width));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(src, 0, 0, w, h);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+function captureAutoThumb() { if (canvas && canvas.width && !autoThumb) autoThumb = canvasToJpeg(canvas); }
+function imageFileToJpeg(file) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => { canvasToJpeg(im).then(res); URL.revokeObjectURL(im.src); };
+    im.onerror = () => rej(new Error('画像を読み込めませんでした'));
+    im.src = URL.createObjectURL(file);
+  });
+}
+const putThumb = (id, blob) => apiFetch(`/api/thumb/${id}`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: blob });
+
+// =====================================================================
+// 動画ごとの設定（公開範囲・タイトル・サムネイル・削除）
+// =====================================================================
+let dlgId = null, dlgThumb = null, dlgDelArmed = false;
+const idFromUrl = u => (String(u).match(/\/v\/([A-Za-z0-9]+)/) || [])[1];
+async function openSettings(id) {
+  dlgId = id; dlgThumb = null; dlgDelArmed = false;
+  $('#dlgErr').textContent = ''; $('#dlgDel').textContent = '🗑 削除';
+  $('#dlg').style.display = 'flex';
+  $('#dlgBody').style.opacity = .4;
+  try {
+    const v = await apiFetch(`/api/video/${id}`);
+    $('#dlgTitle').value = v.title || '';
+    document.querySelector(`input[name=dlgAccess][value=${v.access}]`).checked = true;
+    $('#dlgPw').value = '';
+    $('#dlgPw').placeholder = v.access === 'password' ? '変更する場合のみ入力' : '視聴用パスワード';
+    onDlgAccess();
+    $('#dlgThumbImg').src = v.thumb ? `/t/${id}?v=${v.thumbV}` : '';
+    $('#dlgThumbImg').style.display = v.thumb ? 'block' : 'none';
+    $('#dlgNoThumb').style.display = v.thumb ? 'none' : 'block';
+    $('#dlgThumbRow').style.display = v.kind === 'image' ? 'none' : 'block';
+    const local = lastLocal && lastLocal.id === id;
+    $('#dlgFrame').style.display = local ? 'block' : 'none';
+    if (local) { $('#dlgVid').src = lastLocal.url; }
+    $('#dlgUrl').textContent = `${API}/v/${id}`;
+    if (!v.exists) $('#dlgErr').textContent = 'この動画はサーバー上に見つかりません（削除済みの可能性があります）';
+  } catch (e) { $('#dlgErr').textContent = '読み込めませんでした: ' + e.message; }
+  $('#dlgBody').style.opacity = 1;
+}
+function onDlgAccess() {
+  const a = document.querySelector('input[name=dlgAccess]:checked')?.value;
+  $('#dlgPw').style.display = a === 'password' ? 'block' : 'none';
+}
+function closeSettings() { $('#dlg').style.display = 'none'; $('#dlgVid').removeAttribute('src'); dlgId = null; }
+function setDlgThumb(blob) {
+  dlgThumb = blob;
+  $('#dlgThumbImg').src = URL.createObjectURL(blob);
+  $('#dlgThumbImg').style.display = 'block'; $('#dlgNoThumb').style.display = 'none';
+}
+async function saveSettings() {
+  const id = dlgId; if (!id) return;
+  const access = document.querySelector('input[name=dlgAccess]:checked').value;
+  $('#dlgErr').textContent = '';
+  $('#dlgSave').disabled = true;
+  try {
+    await apiFetch(`/api/video/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: $('#dlgTitle').value, access, password: $('#dlgPw').value }) });
+    if (dlgThumb) await putThumb(id, dlgThumb);
+    const h = loadHist(); const it = h.find(x => (x.id || idFromUrl(x.url)) === id);
+    if (it) { it.title = $('#dlgTitle').value || it.title; it.access = access; localStorage.setItem('notecast_hist', JSON.stringify(h)); renderHist(); }
+    toast('保存しました'); closeSettings();
+  } catch (e) { $('#dlgErr').textContent = '保存できませんでした: ' + e.message; }
+  $('#dlgSave').disabled = false;
+}
+async function deleteFromDlg() {
+  if (!dlgDelArmed) { dlgDelArmed = true; $('#dlgDel').textContent = '本当に削除する（元に戻せません）'; return; }
+  const id = dlgId;
+  try {
+    await apiFetch(`/api/video/${id}`, { method: 'DELETE' });
+    localStorage.setItem('notecast_hist', JSON.stringify(loadHist().filter(x => (x.id || idFromUrl(x.url)) !== id)));
+    renderHist(); toast('削除しました'); closeSettings();
+  } catch (e) { $('#dlgErr').textContent = '削除できませんでした: ' + e.message; }
+}
+
+// =====================================================================
+// スクリーンショット（範囲を選んで共有）
+// =====================================================================
+let shotFull = null, shotSel = null;
+async function takeShot() {
+  showErr('');
+  if (!$('#useUpload').checked || !token()) { showErr('スクリーンショットの共有には、アップロード設定（パスワード）が必要です'); return; }
+  if (!checkAccessReady()) return;
+  if (!screenAlive() && !(await selectScreen())) return;
+  await new Promise(r => setTimeout(r, 150));
+  // 画面だけを撮る（カメラのワイプは入れない）
+  shotFull = document.createElement('canvas');
+  shotFull.width = screenVid.videoWidth; shotFull.height = screenVid.videoHeight;
+  shotFull.getContext('2d').drawImage(screenVid, 0, 0);
+  shotSel = null;
+  $('#shotDlg').style.display = 'flex';
+  drawShot();
+}
+function drawShot() {
+  const view = $('#shotView'), box = $('#shotWrap');
+  const sc = Math.min(box.clientWidth / shotFull.width, box.clientHeight / shotFull.height, 1);
+  view.width = Math.round(shotFull.width * sc); view.height = Math.round(shotFull.height * sc);
+  const c = view.getContext('2d');
+  c.drawImage(shotFull, 0, 0, view.width, view.height);
+  if (shotSel) {
+    const r = normSel(shotSel);
+    c.fillStyle = 'rgba(0,0,0,.55)';
+    c.beginPath(); c.rect(0, 0, view.width, view.height);
+    c.rect(r.x * view.width, r.y * view.height, r.w * view.width, r.h * view.height);
+    c.fill('evenodd');
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.setLineDash([6, 4]);
+    c.strokeRect(r.x * view.width, r.y * view.height, r.w * view.width, r.h * view.height);
+    $('#shotSize').textContent = `${Math.round(r.w * shotFull.width)} × ${Math.round(r.h * shotFull.height)}`;
+  } else $('#shotSize').textContent = 'ドラッグで範囲を選択（選ばなければ画面全体）';
+  $('#shotSelBtn').disabled = !(shotSel && normSel(shotSel).w > 0.01 && normSel(shotSel).h > 0.01);
+}
+const normSel = s => ({ x: Math.min(s.x0, s.x1), y: Math.min(s.y0, s.y1), w: Math.abs(s.x1 - s.x0), h: Math.abs(s.y1 - s.y0) });
+function shotPointer() {
+  const v = $('#shotView');
+  const p = e => { const r = v.getBoundingClientRect(); return [Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1)]; };
+  let down = false;
+  v.addEventListener('pointerdown', e => { down = true; v.setPointerCapture(e.pointerId); const [x, y] = p(e); shotSel = { x0: x, y0: y, x1: x, y1: y }; drawShot(); });
+  v.addEventListener('pointermove', e => { if (!down) return; const [x, y] = p(e); shotSel.x1 = x; shotSel.y1 = y; drawShot(); });
+  v.addEventListener('pointerup', () => { down = false; });
+}
+async function uploadShot(useSel) {
+  let src = shotFull;
+  if (useSel && shotSel) {
+    const r = normSel(shotSel);
+    src = document.createElement('canvas');
+    src.width = Math.max(1, Math.round(r.w * shotFull.width)); src.height = Math.max(1, Math.round(r.h * shotFull.height));
+    src.getContext('2d').drawImage(shotFull, r.x * shotFull.width, r.y * shotFull.height, src.width, src.height, 0, 0, src.width, src.height);
+  }
+  $('#shotSelBtn').disabled = $('#shotAllBtn').disabled = true;
+  $('#shotSize').textContent = 'アップロード中…';
+  try {
+    const blob = await new Promise(r => src.toBlob(r, 'image/png'));
+    const acc = accessParams();
+    const title = `スクリーンショット ${stamp()}`;
+    const qs = new URLSearchParams({ access: acc.access, title });
+    const r = await withRetry(() => apiFetch('/api/image?' + qs, { method: 'POST',
+      headers: { 'content-type': 'image/png', ...(acc.password ? { 'x-video-password': acc.password } : {}) }, body: blob }));
+    $('#shotDlg').style.display = 'none';
+    const ok = await copyLink(r.url);
+    setShare(r.url, ok ? '✓ スクリーンショットのリンクをコピーしました' : '✓ 公開しました（「もう一度コピー」を押してください）');
+    $('#setBtn').onclick = () => openSettings(r.id);
+    toast(ok ? 'リンクをコピーしました' : '公開しました');
+    addHist({ url: r.url, id: r.id, title, dur: '画像', kind: 'image', access: acc.access });
+  } catch (e) {
+    $('#shotSize').textContent = 'アップロードに失敗しました: ' + e.message;
+  }
+  $('#shotAllBtn').disabled = false; drawShot();
+}
+
+// =====================================================================
+// 画面の選択（録画前のプレビュー）と共有の終了
+// =====================================================================
+let shareEnded = false;
+const screenAlive = () => !!(screenStream && screenStream.getVideoTracks().some(t => t.readyState === 'live'));
+async function selectScreen() {
+  showErr('');
+  let s;
+  try {
+    s = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 30, ...($('#surface').value ? { displaySurface: $('#surface').value } : {}) },
+      audio: $('#useSys').checked, selfBrowserSurface: 'exclude', systemAudio: 'include', monitorTypeSurfaces: 'include'
+    });
+  } catch (e) { showErr('画面の選択がキャンセルされました'); return false; }
+  releaseScreen();
+  screenStream = s; shareEnded = false;
+  const track = s.getVideoTracks()[0];
+  track.addEventListener('ended', () => {
+    // Chromeの「共有を停止」が押された
+    shareEnded = true;
+    if (recorder && recorder.state !== 'inactive') stop(); else releaseScreen();
+  });
+  screenVid = await mkVideo(new MediaStream(s.getVideoTracks()));
+  canvas = document.createElement('canvas');
+  canvas.className = 'rec';
+  ctx = canvas.getContext('2d');
+  draw();
+  $('#ph').style.display = 'none';
+  camView.style.display = 'none';
+  $('#stage').prepend(canvas);
+  updateTicker();
+  showCaptureInfo(track);
+  updateShareButtons();
+  return true;
+}
+function releaseScreen() {
+  if (screenStream) screenStream.getTracks().forEach(t => t.stop());
+  screenStream = null;
+  if (canvas) canvas.remove();
+  canvas = null; screenVid = null;
+  updateTicker();
+  $('#ph').style.display = 'block';
+  $('#capInfo').textContent = '';
+  if (camVid) { camView.style.display = 'block'; layoutPreviewBubble(); }
+  updateShareButtons();
+}
+function updateShareButtons() {
+  const alive = screenAlive();
+  $('#pickBtn').textContent = alive ? '🖥 画面を選び直す' : '🖥 画面を選ぶ（プレビュー）';
+  $('#endShareBtn').style.display = alive ? 'block' : 'none';
+}
+
+async function start() {
+  showErr('');
+  $('#result').style.display = 'none';
+  $('#share').style.display = 'none';
+  $('#upInfo').textContent = '';
+  up = null;
+
+  const wantUpload = $('#useUpload').checked;
+  if (wantUpload && !token()) { showErr('アップロード用パスワードを入力してください（自動リンク発行をオフにすればPC保存のみで録画できます）'); return; }
+  if (!checkAccessReady()) return;
+
+  // 操作パネルはクリック直後でないと開けないので、最初に開く
+  const panelP = openPanel();
+  if (wantUpload && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  await panelP;
+
+  // まだ画面を選んでいなければ、ここで選ぶ（選んであれば選択画面は出ない）
+  if (!screenAlive() && !(await selectScreen())) { closePanel(); return; }
+
+  // マイクはオフでも取得しておき、音量0/1で切り替える（録画中に後からオンにできる）
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: $('#micSel').value ? { exact: $('#micSel').value } : undefined, echoCancellation: true, noiseSuppression: true }
+    });
+  } catch (e) { if ($('#useMic').checked) showErr('マイクを使えませんでした（音声なしで続行）: ' + e.message); }
+
+  const audioTracks = [];
+  const hasSys = screenStream.getAudioTracks().length > 0;
+  if (micStream || hasSys) {
+    audioCtx = new AudioContext();
+    const dest = audioCtx.createMediaStreamDestination();
+    if (micStream) {
+      micGain = audioCtx.createGain();
+      micGain.gain.value = $('#useMic').checked ? 1 : 0;
+      audioCtx.createMediaStreamSource(micStream).connect(micGain).connect(dest);
+    }
+    if (hasSys) audioCtx.createMediaStreamSource(new MediaStream(screenStream.getAudioTracks())).connect(dest);
+    audioTracks.push(...dest.stream.getAudioTracks());
+  }
+
+  setupPanelPreview();
+  const videoTrack = canvas.captureStream(30).getVideoTracks()[0];
+  recStream = new MediaStream([videoTrack, ...audioTracks]);
+
+  mimeType = pickMime();
+  const title = `画面録画 ${stamp()}`;
+  const startUp = wantUpload
+    ? apiFetch('/api/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mime: mimeType, title, ...accessParams() }) })
+        .then(r => { up = { ...r, title, partNo: 1, parts: [], buf: [], bufSize: 0, queue: Promise.resolve(), failed: null, sent: 0 }; })
+        .catch(e => showErr('アップロードを開始できませんでした（PC保存のみで続行）: ' + e.message))
+    : Promise.resolve();
+  await Promise.all([countdown(3), startUp]);
+  if (pipWin && canvas) pipWin.document.getElementById('h').textContent = 'ワイプはドラッグで移動／✏️で線を描ける';
+
+  chunks = [];
+  recorder = new MediaRecorder(recStream, { mimeType: mimeType || undefined, videoBitsPerSecond: +$('#quality').value, audioBitsPerSecond: 128000 });
+  recorder.ondataavailable = e => { if (e.data.size) { chunks.push(e.data); feedUpload(e.data); } };
+  recorder.onstop = finish;
+  recorder.start(1000);
+  autoThumb = null;
+  setTimeout(() => { if (recorder && recorder.state === 'recording') captureAutoThumb(); }, 1500);
+
+  startAt = Date.now(); pausedTotal = 0;
+  timerId = setInterval(tick, 250);
+  setUI('rec');
+}
+
+function togglePause() {
+  if (!recorder) return;
+  if (recorder.state === 'recording') { recorder.pause(); pausedAt = Date.now(); setUI('pause'); }
+  else if (recorder.state === 'paused') { recorder.resume(); pausedTotal += Date.now() - pausedAt; setUI('rec'); }
+  updatePanel();
+}
+
+let copiedOnStop = false;
+function stop() {
+  if (!recorder || recorder.state === 'inactive') return;
+  // リンクは録画開始時に発行済み → 停止を押した瞬間にコピー
+  copiedOnStop = false;
+  if (up && !up.failed) {
+    const url = up.url;
+    copyLink(url).then(ok => { copiedOnStop = ok; if (ok) toast('リンクをコピーしました'); });
+    setShare(url, '⏳ 仕上げ中…（リンクはコピー済み）');
+    const vid = up.id; $('#setBtn').onclick = () => openSettings(vid);
+  }
+  captureAutoThumb();
+  recorder.stop();
+}
+
+async function finish() {
+  clearInterval(timerId);
+  const dur = fmt(elapsed());
+  setTimeout(closePanel, 300); // コピー処理が終わってから小窓を閉じる
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  micStream = null;
+  if (recStream) recStream.getVideoTracks().forEach(t => t.stop()); // 録画用に作った映像トラックだけ止める
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  micGain = null;
+  // 画面の共有は続ける → 次の録画は選択画面なしですぐ始まる
+  if (shareEnded || !screenAlive()) releaseScreen();
+
+  const type = (mimeType || 'video/webm').split(';')[0];
+  const ext = type.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(chunks, { type });
+  const localUrl = URL.createObjectURL(blob);
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  $('#playback').src = localUrl;
+  $('#dl').href = localUrl;
+  $('#dl').download = `録画_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.${ext}`;
+  $('#fmtInfo').textContent = `形式: ${ext.toUpperCase()} / サイズ: ${(blob.size / 1048576).toFixed(1)}MB / 長さ: ${dur}`;
+  $('#result').style.display = 'block';
+  setUI('idle');
+
+  if (up) {
+    const u = up;
+    $('#stateText').textContent = '仕上げ中…';
+    try {
+      const t0 = performance.now();
+      await finishUpload();
+      const sec = ((performance.now() - t0) / 1000).toFixed(1);
+      await new Promise(r => setTimeout(r, 0));
+      if (!copiedOnStop) copiedOnStop = await copyLink(u.url);
+      setShare(u.url, copiedOnStop ? `✓ リンクをコピーしました（${sec}秒で公開）` : '✓ 公開しました（「もう一度コピー」を押してください）');
+      $('#upInfo').textContent = '';
+      addHist({ url: u.url, id: u.id, title: u.title, dur, kind: 'video', access: accessParams().access });
+      lastLocal = { id: u.id, url: localUrl };
+      $('#setBtn').onclick = () => openSettings(u.id);
+      // 自動サムネイル（録画開始1.5秒後の画面）を設定
+      if (autoThumb) autoThumb.then(b => b && putThumb(u.id, b)).catch(() => { });
+    } catch (e) {
+      $('#share').style.display = 'none';
+      showErr('アップロードに失敗しました。「PCにも保存する」で手元に保存してください。\n' + e.message);
+      apiFetch(`/api/abort/${u.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uploadId: u.uploadId }) }).catch(() => { });
+    }
+    $('#stateText').textContent = '待機中';
+    up = null;
+  }
+}
+
+function setUI(state) {
+  const rec = state === 'rec', pause = state === 'pause', idle = state === 'idle';
+  $('#startBtn').disabled = !idle;
+  $('#pauseBtn').disabled = idle;
+  $('#stopBtn').disabled = idle;
+  $('#pauseBtn').textContent = pause ? '▶ 再開' : '一時停止';
+  $('#recDot').style.display = rec ? 'inline-block' : 'none';
+  $('#stateText').textContent = rec ? '録画中' : pause ? '一時停止中' : '待機中';
+  ['#useCam', '#camSel', '#micSel', '#useSys', '#surface', '#quality', '#useUpload', '#token', '#usePanel', '#pickBtn', '#endShareBtn', '#defAccess', '#defPw'].forEach(s => $(s).disabled = !idle);
+}
+
+// =====================================================================
+// 設定の保存と初期化
+// =====================================================================
+const FX_DEFAULT = { fxOn: true, fxSmooth: 50, fxBright: 25, fxWarm: 10 };
+function fxLabels() {
+  $('#fxSmoothVal').textContent = $('#fxSmooth').value;
+  $('#fxBrightVal').textContent = $('#fxBright').value;
+  $('#fxWarmVal').textContent = $('#fxWarm').value;
+}
+function saveFx() {
+  localStorage.setItem('notecast_fx', JSON.stringify({ fxOn: $('#fxOn').checked, fxSmooth: +$('#fxSmooth').value, fxBright: +$('#fxBright').value, fxWarm: +$('#fxWarm').value }));
+  fxLabels();
+}
+function loadFx(v) {
+  $('#fxOn').checked = v.fxOn; $('#fxSmooth').value = v.fxSmooth; $('#fxBright').value = v.fxBright; $('#fxWarm').value = v.fxWarm;
+  fxLabels();
+}
+loadFx(Object.assign({}, FX_DEFAULT, JSON.parse(localStorage.getItem('notecast_fx') || '{}')));
+['#fxOn', '#fxSmooth', '#fxBright', '#fxWarm'].forEach(s => $(s).addEventListener('input', saveFx));
+$('#fxReset').onclick = () => { loadFx(FX_DEFAULT); saveFx(); };
+
+try { initGL(); } catch (e) { gl = null; console.warn('WebGLが使えないため簡易補正にします', e); }
+(async () => {
+  const saved = localStorage.getItem('notecast_bgimg');
+  if (saved) await loadUploadedBg(saved);
+  if (bgKey === 'upload' && !bgImages.upload) bgKey = 'office';
+  $('#bgMode').value = localStorage.getItem('notecast_bgmode') || 'none';
+  renderBgList();
+  onBgModeChange();
+})();
+$('#bgMode').onchange = onBgModeChange;
+$('#stage').appendChild(camView);
+
+$('#surface').value = localStorage.getItem('notecast_surface') ?? 'monitor';
+$('#surface').onchange = updateSurfaceHint;
+updateSurfaceHint();
+$('#installCmd').textContent = `$u='${API}'; irm "$u/skill/install.ps1" | iex`;
+$('#copyInstall').onclick = async () => { try { await navigator.clipboard.writeText($('#installCmd').textContent); toast('コピーしました'); } catch (e) { showErr('コピーできませんでした。枠の中を選択してコピーしてください'); } };
+$('#pickBtn').onclick = selectScreen;
+$('#micBtn').onclick = toggleMic;
+$('#markBtn').onclick = () => setMarker(!markerOn);
+['#ff3b30', '#ffd60a', '#30d158', '#0a84ff', '#ffffff'].forEach((c, i) => {
+  const b = document.createElement('button'); b.style.background = c; b.title = c;
+  if (i === 0) b.classList.add('sel');
+  b.onclick = () => { markerColor = c; document.querySelectorAll('#colors button').forEach(x => x.classList.toggle('sel', x === b)); };
+  $('#colors').appendChild(b);
+});
+$('#shotBtn').onclick = takeShot;
+$('#shotCancel').onclick = () => { $('#shotDlg').style.display = 'none'; };
+$('#shotAllBtn').onclick = () => uploadShot(false);
+$('#shotSelBtn').onclick = () => uploadShot(true);
+shotPointer();
+window.addEventListener('resize', () => { if ($('#shotDlg').style.display === 'flex') drawShot(); });
+document.querySelectorAll('input[name=dlgAccess]').forEach(r => r.onchange = onDlgAccess);
+$('#dlgClose').onclick = closeSettings;
+$('#dlgSave').onclick = saveSettings;
+$('#dlgDel').onclick = deleteFromDlg;
+$('#dlgPick').onclick = () => $('#dlgFile').click();
+$('#dlgFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { setDlgThumb(await imageFileToJpeg(f)); } catch (err) { $('#dlgErr').textContent = err.message; } };
+$('#dlgUseFrame').onclick = async () => { const v = $('#dlgVid'); if (v.videoWidth) setDlgThumb(await canvasToJpeg(v)); };
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') closeSettings(); });
+$('#defAccess').value = localStorage.getItem('notecast_access') || 'public';
+$('#defAccess').onchange = onDefAccessChange;
+onDefAccessChange();
+setMic($('#useMic').checked);
+$('#useMic').addEventListener('change', () => setMic($('#useMic').checked));
+$('#endShareBtn').onclick = releaseScreen;
+$('#startBtn').onclick = start;
+$('#pauseBtn').onclick = togglePause;
+$('#stopBtn').onclick = stop;
+$('#useCam').onchange = startCam;
+$('#camSel').onchange = startCam;
+$('#checkBtn').onclick = () => { showErr(''); checkConn(false); };
+$('#token').value = localStorage.getItem('notecast_token') || '';
+$('#token').onchange = () => { localStorage.setItem('notecast_token', token()); checkConn(true); };
+window.addEventListener('beforeunload', e => { if (recorder && recorder.state !== 'inactive') { e.preventDefault(); e.returnValue = ''; } });
+
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+  showErr('このブラウザは画面録画に対応していません。Chrome または Edge で開いてください。');
+} else {
+  loadDevices();
+}
+layoutPreviewBubble();
+renderHist();
+checkConn(true);
+setUI('idle');
+</script>
+</body>
+</html>
