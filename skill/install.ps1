@@ -42,6 +42,9 @@ Write-Host '[3/3] NoteCast の接続設定'
 if ($LASTEXITCODE -ne 0) { Write-Host '接続設定に失敗しました。パスワードを確認して、もう一度実行してください。' -ForegroundColor Red; return }
 
 Write-Host ''
-Write-Host '完了！ Claude Code で次のように頼んでください:' -ForegroundColor Cyan
+Write-Host '完了！' -ForegroundColor Cyan
+Write-Host '■ Claude Code がある場合：Claude Code に次のように頼んでください'
 Write-Host '  「NoteCastの最新の録画を要約して」'
 Write-Host '  「https://…/v/xxxx を文字起こしして要約して」'
+Write-Host '■ Claude Code がない場合：PowerShell で次を実行すると、最新の録画を文字起こしして視聴ページに載せます'
+Write-Host "  `$u='$u'; irm `"`$u/skill/transcribe.ps1`" | iex"

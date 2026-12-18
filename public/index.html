@@ -208,12 +208,15 @@
     </section>
 
     <section class="panel">
-      <h2>🤖 Claude Codeで文字起こし・要約</h2>
-      <p class="hint" style="margin-top:0">録画をPC上のAIで文字起こしし、Claudeが要約・目次・やることを作って視聴ページに載せます。音声は外部に送られません。</p>
+      <h2>🤖 文字起こし・要約</h2>
+      <p class="hint" style="margin-top:0">録画をPC上の無料AIで文字起こしして、視聴ページに載せます。Claude Codeがあれば、要約・目次・やることも作ります。音声は外部に送られません。</p>
       <p class="hint"><b>① インストール（最初に1回）</b>：WindowsのPowerShellに貼り付けて実行。途中でアップロード用パスワードを聞かれます。</p>
       <pre id="installCmd" style="white-space:pre-wrap;word-break:break-all;background:#0f1115;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;margin:6px 0"></pre>
       <button class="small" id="copyInstall">コマンドをコピー</button>
-      <p class="hint"><b>② 使い方</b>：Claude Codeに「NoteCastの最新の録画を要約して」、または動画のリンクを貼って「これを要約して」と頼むだけ。</p>
+      <p class="hint"><b>② Claude Codeがある場合</b>：Claude Codeに「NoteCastの最新の録画を要約して」、または動画のリンクを貼って「これを要約して」と頼むだけ。要約・目次・やること・文字起こしが載ります。</p>
+      <p class="hint"><b>② Claude Codeがない場合</b>：PowerShellで次を実行すると、最新の録画を文字起こしして視聴ページに載せます（要約は付きません）。</p>
+      <pre id="trCmd" style="white-space:pre-wrap;word-break:break-all;background:#0f1115;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;margin:6px 0"></pre>
+      <button class="small" id="copyTr">コマンドをコピー</button>
     </section>
 
     <section class="panel">
@@ -1395,6 +1398,8 @@ $('#surface').value = localStorage.getItem('notecast_surface') ?? 'monitor';
 $('#surface').onchange = updateSurfaceHint;
 updateSurfaceHint();
 $('#installCmd').textContent = `$u='${API}'; irm "$u/skill/install.ps1" | iex`;
+$('#trCmd').textContent = `$u='${API}'; irm "$u/skill/transcribe.ps1" | iex`;
+$('#copyTr').onclick = async () => { try { await navigator.clipboard.writeText($('#trCmd').textContent); toast('コピーしました'); } catch (e) { showErr('コピーできませんでした。枠の中を選択してコピーしてください'); } };
 $('#copyInstall').onclick = async () => { try { await navigator.clipboard.writeText($('#installCmd').textContent); toast('コピーしました'); } catch (e) { showErr('コピーできませんでした。枠の中を選択してコピーしてください'); } };
 $('#pickBtn').onclick = selectScreen;
 $('#micBtn').onclick = toggleMic;

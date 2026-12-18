@@ -5,6 +5,7 @@
   list                           … 最近の動画の一覧
   transcribe <リンク|ID|latest>   … 動画をダウンロードして文字起こし（PC上の Whisper で処理）
   publish <ID> --notes notes.json … 要約・目次・やること（＋文字起こし）を視聴ページに登録
+  transcribe latest --publish    … Claude Code なしで使う場合：文字起こしして、そのまま視聴ページに載せる
 
 必要なもの: Python 3.9+ と faster-whisper（pip install faster-whisper）
 """
@@ -211,13 +212,41 @@ def cmd_transcribe(a):
     print(f"  要約の保存先: {work / 'notes.json'}")
     if not out:
         print("  ※ 音声が見つかりませんでした（マイクがオフだった可能性があります）")
+    if a.publish and out:
+        publish_transcript(cfg, vid, out)
 
 
 # ---------------------------------------------------------------- publish
+def publish_transcript(cfg, vid, transcript):
+    """文字起こしだけを視聴ページに載せる（Claude Code なしで使う場合）。登録済みの要約・目次・やることは残す。"""
+    notes = {}
+    req = urllib.request.Request(f"{cfg['url']}/api/notes/{vid}",
+                                 headers={"Authorization": f"Bearer {cfg['token']}", "User-Agent": "notecast-skill"})
+    try:
+        notes = json.loads(urllib.request.urlopen(req, timeout=60).read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:   # 404 = まだ何も載っていない
+            die(f"登録済みの内容を確認できませんでした（{e.code}）")
+    except (urllib.error.URLError, ValueError):
+        die(f"{cfg['url']} に接続できません")
+    if not isinstance(notes, dict):
+        notes = {}
+    body = {k: notes.get(k) for k in ("summary", "chapters", "todos") if notes.get(k)}
+    body["transcript"] = [{"t": x["t"], "text": x["text"]} for x in transcript]
+    r = call(cfg, "PUT", f"/api/notes/{vid}", body=body)
+    print(f"\n文字起こしを視聴ページに載せました: {r['url']}")
+
+
 def cmd_publish(a):
     cfg = load_cfg()
     vid = resolve_id(cfg, a.ref)
     work = WORK / vid
+    if a.transcript_only:
+        tr_path = work / "transcript.json"
+        if not tr_path.exists():
+            die(f"先に transcribe {vid} を実行してください")
+        publish_transcript(cfg, vid, json.loads(tr_path.read_text(encoding="utf-8")))
+        return
     path = pathlib.Path(a.notes) if a.notes else work / "notes.json"
     if not path.exists():
         die(f"{path} がありません")
@@ -247,9 +276,11 @@ def main():
     p.add_argument("--lang", default="ja", help="ja / en / auto")
     p.add_argument("--gpu", action="store_true", help="NVIDIAのGPUを使う")
     p.add_argument("--redownload", action="store_true")
+    p.add_argument("--publish", action="store_true", help="終わったら文字起こしを視聴ページに載せる（Claude Code なしで使う場合）")
     p.set_defaults(fn=cmd_transcribe)
     p = sub.add_parser("publish"); p.add_argument("ref"); p.add_argument("--notes")
     p.add_argument("--no-transcript", action="store_true", help="文字起こし本文は載せない")
+    p.add_argument("--transcript-only", action="store_true", help="notes.json なしで文字起こしだけ載せる")
     p.set_defaults(fn=cmd_publish)
     a = ap.parse_args()
     a.fn(a)

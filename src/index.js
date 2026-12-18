@@ -13,12 +13,13 @@
 //   notes/:id.json 文字起こし・要約・目次（Claude Code のスキルが登録）
 //
 // Claude Code 用スキルの配布
-//   /skill/install.ps1  /skill/SKILL.md  /skill/notecast.py
+//   /skill/install.ps1  /skill/transcribe.ps1  /skill/SKILL.md  /skill/notecast.py
 
 import SKILL_MD from '../skill/SKILL.md';
 import NOTECAST_PY from '../skill/notecast.py';
 import INSTALL_PS1 from '../skill/install.ps1';
-const SKILL_FILES = { 'SKILL.md': SKILL_MD, 'notecast.py': NOTECAST_PY, 'install.ps1': INSTALL_PS1 };
+import TRANSCRIBE_PS1 from '../skill/transcribe.ps1';
+const SKILL_FILES = { 'SKILL.md': SKILL_MD, 'notecast.py': NOTECAST_PY, 'install.ps1': INSTALL_PS1, 'transcribe.ps1': TRANSCRIBE_PS1 };
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -104,7 +105,7 @@ export default {
       }
       if ((m = path.match(/^\/f\/([A-Za-z0-9]+)$/))) return await file(req, env, url, m[1], videoKey(m[1]));
       if ((m = path.match(/^\/t\/([A-Za-z0-9]+)$/))) return await file(req, env, url, m[1], thumbKey(m[1]));
-      if ((m = path.match(/^\/skill\/(SKILL\.md|notecast\.py|install\.ps1)$/))) {
+      if ((m = path.match(/^\/skill\/(SKILL\.md|notecast\.py|install\.ps1|transcribe\.ps1)$/))) {
         return new Response(SKILL_FILES[m[1]], { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
       }
 
@@ -392,7 +393,7 @@ function notesHtml(n) {
     ${n.summary ? `<h2>✨ 要約</h2><div class="sum">${textBlock(n.summary)}</div>` : ''}
     ${chap ? `<h2>📑 目次</h2><ol class="chap">${chap}</ol>` : ''}
     ${todos ? `<h2>✅ やること</h2><ul class="todo">${todos}</ul>` : ''}
-    ${tr ? `<details class="tr"><summary>📝 文字起こし（${n.transcript.length}件）</summary><div class="trbody">${tr}</div>
+    ${tr ? `<details class="tr"${n.summary || chap ? '' : ' open'}><summary>📝 文字起こし（${n.transcript.length}件）</summary><div class="trbody">${tr}</div>
       <p><button class="copytr">文字起こしをコピー</button></p></details>` : ''}
   </section>
   <script>{
