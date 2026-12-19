@@ -29,6 +29,7 @@
 3. **バケット作成**：「バケットを作成」→ 名前 `notecast`（場所は自動でOK）
 4. **Worker作成**：「Workers & Pages」→「作成」→「Hello World から開始」→ 名前 `notecast` → デプロイ
 5. **コード貼り付け**：「コードを編集」→ 中身を全部消して `dist/worker-dashboard.js` の内容を貼り付け →「デプロイ」
+   - コードは https://github.com/ARC-collab/notecast/blob/main/dist/worker-dashboard.js を開き、右上の「コピー」アイコン（Copy raw file）を押すと全部コピーできます
 6. **R2をつなぐ**：Workerの「設定」→「バインディング」→「追加」→「R2 バケット」
    - 変数名：`BUCKET`（大文字）
    - バケット：`notecast`
