@@ -33,6 +33,9 @@
   .stage.dragging, .stage.dragging #camPreview { cursor:grabbing; }
   .stage.hoverBubble { cursor:grab; }
   #countdown { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:120px; font-weight:800; background:rgba(0,0,0,.55); }
+  .quick { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0 8px; font-size:14px; color:var(--muted, #9aa3b2); }
+  .quick select { width:auto; margin:0; padding:6px 8px; }
+  .quick .sep { width:12px; }
   .status { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:15px; flex-wrap:wrap; }
   .status .rec { width:10px; height:10px; border-radius:50%; background:var(--rec); animation:blink 1s infinite; display:none; }
   @keyframes blink { 50% { opacity:.2; } }
@@ -183,6 +186,10 @@
       <div class="stage" id="stage">
         <div class="placeholder" id="ph">「🖥 画面を選ぶ」か「録画開始」を押すと、ここに画面が映ります<br>丸ワイプはドラッグで好きな位置へ動かせます</div>
         <div id="countdown"></div>
+      </div>
+      <div class="quick" id="quick">
+        <span>ワイプの大きさ</span><button class="small" id="qMinus" title="小さく">－</button><button class="small" id="qPlus" title="大きく">＋</button>
+        <span class="sep"></span><span>背景</span><select id="qBg"></select>
       </div>
       <div class="status">
         <span class="rec" id="recDot"></span><span id="stateText">待機中</span><span id="timer">00:00</span>
@@ -468,6 +475,7 @@ function renderBgList() {
   add.className = 'bgItem add'; add.textContent = '＋'; add.title = '画像をアップロード';
   add.onclick = () => $('#bgFile').click();
   list.appendChild(add);
+  if (typeof syncQuick === 'function') syncQuick();
 }
 function loadUploadedBg(dataUrl) {
   return new Promise(res => { const im = new Image(); im.onload = () => { bgImages.upload = coverSquare(im); res(); }; im.onerror = res; im.src = dataUrl; });
@@ -487,6 +495,7 @@ function onBgModeChange() {
   localStorage.setItem('notecast_bgmode', m);
   $('#bgList').style.display = m === 'image' ? 'flex' : 'none';
   bgSource = '';
+  if (typeof syncQuick === 'function') syncQuick();
   if (m !== 'none') {
     if (!gl) { bgStatus('このPCでは背景機能を使えません（WebGL非対応）'); return; }
     ensureSegmenter().catch(() => { });
@@ -645,6 +654,33 @@ function makeDraggable(el, surface) {
 makeDraggable($('#stage'), () => canvas && canvas.isConnected ? canvas : $('#stage'));
 window.addEventListener('resize', layoutPreviewBubble);
 $('#size').oninput = () => { bubble.size = +$('#size').value; layoutPreviewBubble(); saveBubble(); };
+
+// ワイプの大きさ・背景をすばやく変える（プレビュー下と操作パネルの両方から。録画中も変更できる）
+function setBubbleSize(n) { bubble.size = Math.min(45, Math.max(10, n)); layoutPreviewBubble(); saveBubble(); }
+const BG_NAMES = { office: 'オフィス', blue: 'ブルー', dark: 'ダーク', warm: 'ウォーム', upload: 'アップロード画像' };
+function bgChoices() {
+  const keys = [...Object.keys(BG_PRESETS), ...(bgImages.upload ? ['upload'] : [])];
+  return [['none', 'そのまま'], ['blur1', 'ぼかし（弱）'], ['blur2', 'ぼかし（強）'], ...keys.map(k => ['img:' + k, 'バーチャル：' + (BG_NAMES[k] || k)])];
+}
+const currentBgChoice = () => bgMode() === 'image' ? 'img:' + bgKey : bgMode();
+function applyBgChoice(v) {
+  if (v.startsWith('img:')) { bgKey = v.slice(4); localStorage.setItem('notecast_bgkey', bgKey); $('#bgMode').value = 'image'; }
+  else $('#bgMode').value = v;
+  onBgModeChange(); renderBgList();
+}
+function fillBgSelect(sel) {
+  if (!sel) return;
+  const opts = bgChoices(), cur = currentBgChoice();
+  if (sel.options.length !== opts.length) sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  sel.value = cur;
+}
+function syncQuick() {
+  fillBgSelect($('#qBg'));
+  if (pipWin) fillBgSelect(pipWin.document.getElementById('bg'));
+}
+$('#qMinus').onclick = () => setBubbleSize(bubble.size - 3);
+$('#qPlus').onclick = () => setBubbleSize(bubble.size + 3);
+$('#qBg').onchange = () => applyBgChoice($('#qBg').value);
 
 // =====================================================================
 // アップロード
@@ -836,7 +872,7 @@ function draw() {
 async function openPanel() {
   if (!$('#usePanel').checked || !('documentPictureInPicture' in window)) return;
   try {
-    pipWin = await documentPictureInPicture.requestWindow({ width: 340, height: 260 });
+    pipWin = await documentPictureInPicture.requestWindow({ width: 340, height: 300 });
   } catch (e) { pipWin = null; return; }
   const d = pipWin.document;
   d.title = 'NoteCast';
@@ -850,15 +886,22 @@ async function openPanel() {
     .t{font-weight:700;font-variant-numeric:tabular-nums;flex:1}
     button{border:0;border-radius:8px;padding:8px 12px;font-weight:700;color:#fff;background:#2a2f3a;cursor:pointer}
     .stop{background:#6c5ce7}.hint{font-size:11px;color:#9aa3b2;text-align:center;padding:0 8px}
+    .bar2{display:flex;gap:6px;align-items:center;padding:0 8px;font-size:12px;color:#9aa3b2}.bar2 button{padding:4px 10px}
+    .bar2 select{flex:1;min-width:0;background:#1a1d24;color:#e8eaf0;border:1px solid #2a2f3a;border-radius:8px;padding:5px}
     button.on{background:#f5c26b;color:#1a1a1a}button.off{background:#4a2326}.mini.marking,.mini.marking canvas{cursor:crosshair}`;
   d.head.appendChild(st);
   d.body.innerHTML = `<div class="mini" id="m"></div><div class="hint" id="h">準備中…</div>
+    <div class="bar2" id="b2">ワイプ<button id="zm" title="小さく">－</button><button id="zp" title="大きく">＋</button>背景<select id="bg"></select></div>
     <div class="bar"><span class="dot" id="dot"></span><span class="t" id="t">00:00</span>
     <button id="mic" title="マイクのオン/オフ">🎤</button><button id="mk" title="マーカー">✏️</button>
     <button id="p">⏸</button><button class="stop" id="s">■ 停止</button></div>`;
   d.getElementById('mic').onclick = toggleMic;
   d.getElementById('mk').onclick = () => setMarker(!markerOn);
   setMic($('#useMic').checked); setMarker(markerOn);
+  d.getElementById('zm').onclick = () => setBubbleSize(bubble.size - 3);
+  d.getElementById('zp').onclick = () => setBubbleSize(bubble.size + 3);
+  d.getElementById('bg').onchange = e => applyBgChoice(e.target.value);
+  syncQuick();
   d.getElementById('p').onclick = togglePause;
   d.getElementById('s').onclick = stop;
   pipWin.addEventListener('pagehide', () => { pipWin = null; miniCanvas = null; });
