@@ -480,16 +480,27 @@ function renderBgList() {
 function loadUploadedBg(dataUrl) {
   return new Promise(res => { const im = new Image(); im.onload = () => { bgImages.upload = coverSquare(im); res(); }; im.onerror = res; im.src = dataUrl; });
 }
-$('#bgFile').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
+// 自分の画像を背景にする（左の「＋」・プレビュー下・操作パネルの「＋ 画像を追加」から共通）
+async function useBgFile(f) {
+  if (!f) return;
+  const prev = bgImages.upload;
+  delete bgImages.upload;
   const url = URL.createObjectURL(f);
   await loadUploadedBg(url);
+  URL.revokeObjectURL(url);
+  if (!bgImages.upload) {
+    if (prev) bgImages.upload = prev;
+    showErr('この画像は読み込めませんでした。JPEGかPNGの画像を選んでください（iPhoneの写真（HEIC）は使えません）');
+    syncQuick();
+    return;
+  }
   try { localStorage.setItem('notecast_bgimg', bgImages.upload.toDataURL('image/jpeg', 0.85)); } catch (err) { }
   bgKey = 'upload'; localStorage.setItem('notecast_bgkey', 'upload'); bgSource = '';
   $('#bgMode').value = 'image'; onBgModeChange();
   renderBgList();
-  e.target.value = '';
-};
+  showErr(''); toast('背景に設定しました');
+}
+$('#bgFile').onchange = async e => { await useBgFile(e.target.files[0]); e.target.value = ''; };
 function onBgModeChange() {
   const m = bgMode();
   localStorage.setItem('notecast_bgmode', m);
@@ -657,13 +668,16 @@ $('#size').oninput = () => { bubble.size = +$('#size').value; layoutPreviewBubbl
 
 // ワイプの大きさ・背景をすばやく変える（プレビュー下と操作パネルの両方から。録画中も変更できる）
 function setBubbleSize(n) { bubble.size = Math.min(45, Math.max(10, n)); layoutPreviewBubble(); saveBubble(); }
-const BG_NAMES = { office: 'オフィス', blue: 'ブルー', dark: 'ダーク', warm: 'ウォーム', upload: 'アップロード画像' };
+const BG_NAMES = { office: 'オフィス', blue: 'ブルー', dark: 'ダーク', warm: 'ウォーム', upload: '自分の画像' };
 function bgChoices() {
   const keys = [...Object.keys(BG_PRESETS), ...(bgImages.upload ? ['upload'] : [])];
-  return [['none', 'そのまま'], ['blur1', 'ぼかし（弱）'], ['blur2', 'ぼかし（強）'], ...keys.map(k => ['img:' + k, 'バーチャル：' + (BG_NAMES[k] || k)])];
+  return [['none', 'そのまま'], ['blur1', 'ぼかし（弱）'], ['blur2', 'ぼかし（強）'], ...keys.map(k => ['img:' + k, 'バーチャル：' + (BG_NAMES[k] || k)]),
+    ['add', bgImages.upload ? '＋ 別の画像に変える…' : '＋ 自分の画像を追加…']];
 }
 const currentBgChoice = () => bgMode() === 'image' ? 'img:' + bgKey : bgMode();
-function applyBgChoice(v) {
+// pick：画像を選ぶ窓を開く関数（操作パネルからは小窓側で開く）
+function applyBgChoice(v, pick = () => $('#bgFile').click()) {
+  if (v === 'add') { syncQuick(); pick(); return; }
   if (v.startsWith('img:')) { bgKey = v.slice(4); localStorage.setItem('notecast_bgkey', bgKey); $('#bgMode').value = 'image'; }
   else $('#bgMode').value = v;
   onBgModeChange(); renderBgList();
@@ -671,7 +685,7 @@ function applyBgChoice(v) {
 function fillBgSelect(sel) {
   if (!sel) return;
   const opts = bgChoices(), cur = currentBgChoice();
-  if (sel.options.length !== opts.length) sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  if ([...sel.options].map(o => o.text).join() !== opts.map(o => o[1]).join()) sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   sel.value = cur;
 }
 function syncQuick() {
@@ -900,7 +914,9 @@ async function openPanel() {
   setMic($('#useMic').checked); setMarker(markerOn);
   d.getElementById('zm').onclick = () => setBubbleSize(bubble.size - 3);
   d.getElementById('zp').onclick = () => setBubbleSize(bubble.size + 3);
-  d.getElementById('bg').onchange = e => applyBgChoice(e.target.value);
+  const pf = d.createElement('input'); pf.type = 'file'; pf.accept = 'image/*'; pf.hidden = true; d.body.appendChild(pf);
+  pf.onchange = async () => { await useBgFile(pf.files[0]); pf.value = ''; };
+  d.getElementById('bg').onchange = e => applyBgChoice(e.target.value, () => pf.click());
   syncQuick();
   d.getElementById('p').onclick = togglePause;
   d.getElementById('s').onclick = stop;
